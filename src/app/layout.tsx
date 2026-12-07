@@ -52,7 +52,13 @@ const jsonLd = {
 export default function RootLayout({ children }: LayoutProps<'/'>) {
   const gaId = process.env.NEXT_PUBLIC_GA_ID
   return (
-    <html lang="uk" className={`${sans.variable} ${mono.variable} h-full antialiased`}>
+    // suppressHydrationWarning: browser extensions add attributes to <html> before React loads.
+    // Only affects this element's own attributes, not its children.
+    <html
+      lang="uk"
+      className={`${sans.variable} ${mono.variable} h-full antialiased`}
+      suppressHydrationWarning
+    >
       <body className="flex min-h-full flex-col">
         <script
           type="application/ld+json"

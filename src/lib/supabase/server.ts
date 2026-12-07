@@ -1,4 +1,5 @@
 import { createServerClient } from '@supabase/ssr'
+import { io } from 'next/cache'
 import { cookies } from 'next/headers'
 
 /**
@@ -6,6 +7,9 @@ import { cookies } from 'next/headers'
  * function when using it.
  */
 export async function createClient() {
+  // Supabase reads the clock (Date.now) to check token expiry. With Cache Components
+  // that must happen at request time, so mark the IO first. No-op during requests.
+  await io()
   const cookieStore = await cookies()
 
   return createServerClient(

@@ -1,6 +1,6 @@
 import type { LucideIcon } from 'lucide-react'
 
-import { Progress, ProgressLabel, ProgressValue } from '@/components/ui/progress'
+import { Progress, ProgressLabel } from '@/components/ui/progress'
 import { cn } from '@/lib/utils'
 
 type Props = { label: string; value: number; icon: LucideIcon; compact?: boolean }
@@ -23,7 +23,10 @@ export function StatBar({ label, value, icon: Icon, compact }: Props) {
         <Icon className="size-3.5 text-muted-foreground" aria-hidden />
         {label}
       </ProgressLabel>
-      <ProgressValue className={cn(compact && 'text-xs')}>{() => `${value}%`}</ProgressValue>
+      {/* Plain text: a function child can't cross the Server → Client boundary. */}
+      <span className={cn('ml-auto text-sm text-muted-foreground tabular-nums', compact && 'text-xs')} aria-hidden>
+        {value}%
+      </span>
     </Progress>
   )
 }
