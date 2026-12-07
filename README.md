@@ -1,36 +1,50 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Тамагочі Світ
 
-## Getting Started
+Соціальна мережа, де користувачі створюють власних тамагочі (вигаданих істот) і доглядають за ними, а також за тамагочі інших людей.
 
-First, run the development server:
+**Стек:** Next.js 16 (App Router, Cache Components) · React 19 · Supabase (Auth + Postgres + RLS) · shadcn/ui + Supabase UI · lucide-react · Google Analytics 4.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+## Можливості
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+- Реєстрація та вхід (блок `password-based-auth-nextjs` із Supabase UI).
+- Тамагочі: імʼя, раса, вид, вік, ріст, вага, опис, колір.
+- Потреби (ситість, настрій, енергія) падають з часом. Дії «Погодувати», «Пограти», «Вкласти спати» доступні всім користувачам, з обмеженням: одна дія раз на 10 хвилин.
+- Стрічка, публічні профілі, лайки, коментарі, історія догляду.
+- SEO: metadata та OpenGraph, canonical, JSON-LD, `sitemap.xml`, `robots.txt`, OG-зображення.
+- Події GA4: `create_pet`, `care_pet`, `like_pet`, `comment_pet`.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Запуск
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+1. Створіть проєкт на [supabase.com](https://supabase.com).
+2. Відкрийте **SQL Editor** і виконайте вміст файлу `supabase/migrations/20261207000000_init.sql`. Або виконайте `supabase db push`, якщо використовуєте Supabase CLI.
+3. Скопіюйте `.env.example` у `.env.local` і заповніть:
+   - `NEXT_PUBLIC_SUPABASE_URL` і `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (Project Settings → API);
+   - `NEXT_PUBLIC_SITE_URL` — адреса сайту, потрібна для SEO;
+   - `NEXT_PUBLIC_GA_ID` — Measurement ID з GA4 (`G-XXXX`). Якщо залишити порожнім, аналітика буде вимкнена.
+4. У Supabase → **Authentication → URL Configuration** вкажіть Site URL і додайте `http://localhost:3000/**` до Redirect URLs.
+5. У Supabase → **Authentication → Email Templates → Confirm signup** замініть посилання на:
+   `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email&next=/me`
+6. Запустіть:
+   ```bash
+   npm install
+   npm run dev
+   ```
 
-## Learn More
+## Структура
 
-To learn more about Next.js, take a look at the following resources:
+| Шлях | Що це |
+| --- | --- |
+| `src/app/page.tsx` | Головна сторінка: hero і стрічка |
+| `src/app/pets/new` | Створення тамагочі |
+| `src/app/pets/[id]` | Сторінка тамагочі: потреби, догляд, лайки, коментарі |
+| `src/app/u/[username]` | Профіль користувача |
+| `src/app/actions.ts` | Server Actions |
+| `src/lib/pet-stats.ts` | Розрахунок потреб із часом (має збігатися з SQL-функцією `care_pet`) |
+| `src/components/uiverse/push-button.tsx` | 3D-кнопка в стилі Uiverse |
+| `src/components/pets/pet-card.tsx` | Картка з анімованою рамкою в стилі 21st.dev |
+| `src/proxy.ts` | Оновлення сесії Supabase і захист `/me` та `/pets/new` |
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Безпека
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- RLS увімкнено на всіх таблицях.
+- Потреби тамагочі змінюються лише через функцію `care_pet()` (`security definer`), бо права на запис у ці стовпці відкликано.
