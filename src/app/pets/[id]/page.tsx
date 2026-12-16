@@ -78,7 +78,7 @@ async function PetContent({ params, searchParams }: Pick<PageProps<'/pets/[id]'>
 
   const userId = (claims?.claims?.sub as string | undefined) ?? null
 
-  const [{ data: comments }, { data: care }, { data: myLike }, { data: progressRow }] = await Promise.all([
+  const [{ data: comments }, { data: care }, { data: myLike }, { data: progressRow }, { data: ownerFlags }] = await Promise.all([
     supabase
       .from('comments')
       .select('id, body, created_at, user_id, profiles(username)')
@@ -96,6 +96,8 @@ async function PetContent({ params, searchParams }: Pick<PageProps<'/pets/[id]'>
       : Promise.resolve({ data: null }),
     // Fails quietly (null) until the clicker migration is run.
     supabase.from('pet_progress').select('*').eq('pet_id', id).maybeSingle(),
+    // Null until the skip_level_cap migration is run.
+    supabase.from('profiles').select('skip_level_cap').eq('id', pet.owner_id).maybeSingle(),
   ])
 
   const now = requestTime()
@@ -189,6 +191,7 @@ async function PetContent({ params, searchParams }: Pick<PageProps<'/pets/[id]'>
                 {clicker && pet.hp != null && (
                   <TrainingDialog
                     petId={pet.id}
+                    noLevelCap={ownerFlags?.skip_level_cap === true}
                     initial={progress}
                     stats={{
                       hp: pet.hp,

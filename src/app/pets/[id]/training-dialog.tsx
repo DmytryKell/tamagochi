@@ -45,6 +45,8 @@ type Props = {
   needs: Needs
   /** For the age-based level limit. */
   life: { age: number; hatch_at: string | null; created_at: string }
+  /** Owner has no age-based level limit (profiles.skip_level_cap). */
+  noLevelCap?: boolean
   /** Server time at render, to keep timers in step with the server clock. */
   now: number
   /** The pet's portrait: the thing you click. */
@@ -83,7 +85,7 @@ const SHOP_ICONS: Record<ShopItem, typeof Hand> = { click: MousePointerClick, co
  * "Прокачка" button + modal: the clicker and stat points. State lives outside the
  * modal, so autoclicks keep being collected while it is closed.
  */
-export function TrainingDialog({ petId, initial, stats: initialStats, needs: serverNeeds, life, now: serverNow, children }: Props) {
+export function TrainingDialog({ petId, initial, stats: initialStats, needs: serverNeeds, life, now: serverNow, noLevelCap = false, children }: Props) {
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [progress, setProgress] = useState(initial)
@@ -110,7 +112,7 @@ export function TrainingDialog({ petId, initial, stats: initialStats, needs: ser
   const autoOn = autoLeft > 0
   const needs = newerNeeds(serverNeeds, clickNeeds)
   const days = ageInDays(life, now)
-  const cap = levelCap(days)
+  const cap = noLevelCap ? null : levelCap(days)
   const atCap = cap != null && progress.level >= cap
   const baseCond = condition(currentStats(needs, now), stats)
   const cond = atCap

@@ -1,0 +1,174 @@
+-- =========================================================
+-- Profiles without the age-based level limit. Run after 20261222000000_skip_egg.sql.
+--
+-- profiles.skip_level_cap = true: pets of that user can level up without the
+-- "5 + 5 per day for the first 6 days" limit. Like skip_egg, the flag cannot be
+-- changed from the client (update grant covers only username, display_name,
+-- avatar_path). Set it in the SQL editor:
+--   update public.profiles set skip_level_cap = true where username = '...';
+--
+-- pet_click() below is the 20261221 version with one change (marked).
+-- Keep src/lib/evolution.ts (levelCap) in step.
+-- =========================================================
+
+alter table public.profiles
+  add column skip_level_cap boolean not null default false;
+
+create or replace function public.pet_click(p_pet_id uuid, p_clicks integer)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_now      timestamptz := now();
+  r          public.pet_progress;
+  n          record;
+  v_pet      public.pets;
+  v_shift    integer;
+  v_rate     integer;
+  v_cpe      integer;
+  v_cpf      integer;
+  v_manual   integer := 0;
+  v_allowed  integer;
+  v_auto     integer := 0;
+  v_auto_x5  integer := 0;
+  v_man_x5   integer := 0;
+  v_counted  integer;
+  v_power    integer;
+  v_mult     numeric;
+  v_bonus    integer;
+  v_chance   numeric;
+  v_gain     bigint;
+  v_old_total bigint;
+  v_de integer; v_df integer;
+  v_days     integer;
+  v_cap      integer;
+  v_no_cap   boolean;
+  a0 timestamptz; a1 timestamptz; b0 timestamptz; b1 timestamptz;
+  i integer;
+begin
+  r := public.pet_progress_lock(p_pet_id);
+  select * into v_pet from public.pets where id = p_pet_id for update;
+  select * into n from public.pet_current_needs(p_pet_id);
+
+  v_shift := least(15, floor(v_pet.resist / 10.0))::int;
+  v_cpe   := 25 + floor(v_pet.hp / 4.0)::int;
+  v_cpf   := 50 + floor(v_pet.defense / 2.0)::int;
+  v_days  := floor(extract(epoch from v_now - v_pet.hatch_at) / 86400)::int + v_pet.age * 365;
+  -- Accounts with skip_level_cap have no age limit on levels.
+  select skip_level_cap into v_no_cap from public.profiles where id = v_pet.owner_id;
+  v_cap   := case when coalesce(v_no_cap, false) or v_days >= 7 then null
+                  else 5 + 5 * greatest(0, v_days) end;
+  -- Tired pets lose the speed skill too.
+  v_rate  := case when n.energy < 40 - v_shift then 10 else 10 + floor(v_pet.speed / 20.0)::int end;
+
+  if coalesce(p_clicks, 0) > 0 then
+    v_allowed := least(40, greatest(1, ceil(
+      extract(epoch from v_now - coalesce(r.last_click_at, v_now - interval '10 seconds')) * 20
+    )))::int;
+    v_manual := least(p_clicks, v_allowed);
+    r.last_click_at := v_now;
+    if r.boost_until is not null and v_now < r.boost_until then
+      v_man_x5 := v_manual;
+    end if;
+  end if;
+
+  if r.autoclick_until is not null then
+    a0 := greatest(coalesce(r.auto_credited_until, r.autoclick_until - interval '60 seconds'),
+                   r.autoclick_until - interval '60 seconds');
+    a1 := least(v_now, r.autoclick_until);
+    if a1 > a0 then
+      v_auto := floor(extract(epoch from a1 - a0) * v_rate);
+      r.auto_credited_until := a0 + make_interval(secs => v_auto::numeric / v_rate);
+      if r.boost_until is not null then
+        b0 := greatest(a0, r.boost_until - interval '60 seconds');
+        b1 := least(r.auto_credited_until, r.boost_until);
+        if b1 > b0 then
+          v_auto_x5 := least(v_auto, floor(extract(epoch from b1 - b0) * v_rate)::int);
+        end if;
+      end if;
+    end if;
+  end if;
+
+  -- Exhausted, starving or at today's level limit: clicks and autoclick time are lost.
+  if n.energy < 10 or n.fullness < 10 or r.level >= v_cap then
+    update public.pet_progress set
+      last_click_at = r.last_click_at, auto_credited_until = r.auto_credited_until, updated_at = v_now
+    where pet_id = p_pet_id
+    returning * into r;
+    return jsonb_build_object('progress', to_jsonb(r), 'needs', jsonb_build_object(
+      'fullness', v_pet.fullness, 'mood', v_pet.mood, 'energy', v_pet.energy,
+      'stats_updated_at', v_pet.stats_updated_at));
+  end if;
+
+  if n.energy < 40 - v_shift then
+    -- Tired: no upgrades, no x5, no attack/intellect skills.
+    v_power := 1; v_mult := 1; v_bonus := 0;
+    v_man_x5 := 0; v_auto_x5 := 0;
+  else
+    v_power := r.click_power + floor(v_pet.attack / 50.0)::int;
+    v_mult  := (2 ^ r.xp_mult) * (1 + v_pet.intellect / 400.0);
+    v_bonus := r.coin_bonus;
+  end if;
+
+  v_counted := v_manual + v_auto + 4 * (v_man_x5 + v_auto_x5);
+  if v_counted = 0 then
+    return jsonb_build_object('progress', to_jsonb(r), 'needs', jsonb_build_object(
+      'fullness', v_pet.fullness, 'mood', v_pet.mood, 'energy', v_pet.energy,
+      'stats_updated_at', v_pet.stats_updated_at));
+  end if;
+
+  -- Computed in numeric and floored once (hungry: x0.5).
+  v_gain := floor(v_counted * v_power * v_mult
+                  * (case when n.fullness < 25 - v_shift then 0.5 else 1 end));
+  r.xp := r.xp + v_gain;
+
+  v_chance := case when n.mood < 10 then 0 when n.mood < 25 - v_shift then 0.075 else 0.15 end;
+  if v_chance > 0 then
+    for i in 1..v_counted loop
+      if random() < v_chance then
+        r.coins := r.coins + 1 + floor(random() * 5)::int + v_bonus;
+      end if;
+    end loop;
+  end if;
+
+  while r.xp >= 10::bigint * r.level * r.level and (v_cap is null or r.level < v_cap) loop
+    r.xp := r.xp - 10::bigint * r.level * r.level;
+    r.level := r.level + 1;
+  end loop;
+  if r.level >= v_cap then
+    r.xp := 0;  -- reached today's limit: nothing carries over
+  end if;
+
+  v_old_total := r.total_clicks;
+  r.total_clicks := r.total_clicks + v_manual + v_auto;
+
+  update public.pet_progress set
+    level = r.level, xp = r.xp, coins = r.coins, total_clicks = r.total_clicks,
+    last_click_at = r.last_click_at, auto_credited_until = r.auto_credited_until,
+    updated_at = v_now
+  where pet_id = p_pet_id
+  returning * into r;
+
+  v_de := floor(r.total_clicks::numeric / v_cpe) - floor(v_old_total::numeric / v_cpe);
+  v_df := floor(r.total_clicks::numeric / v_cpf) - floor(v_old_total::numeric / v_cpf);
+  -- Subtract only the training cost from the STORED values. stats_updated_at
+  -- and mood stay untouched, so time decay keeps accumulating (writing rounded
+  -- decayed values and moving stats_updated_at every few seconds lost it).
+  if v_de > 0 or v_df > 0 then
+    update public.pets set
+      fullness = greatest(0, fullness - v_df),
+      energy   = greatest(0, energy - v_de)
+    where id = p_pet_id
+    returning * into v_pet;
+  end if;
+
+  return jsonb_build_object('progress', to_jsonb(r), 'needs', jsonb_build_object(
+    'fullness', v_pet.fullness, 'mood', v_pet.mood, 'energy', v_pet.energy,
+    'stats_updated_at', v_pet.stats_updated_at));
+end;
+$$;
+
+revoke execute on function public.pet_click(uuid, integer) from public, anon;
+grant execute on function public.pet_click(uuid, integer) to authenticated;
