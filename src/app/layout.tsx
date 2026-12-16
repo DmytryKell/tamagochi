@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next'
 import { Nunito, Geist_Mono } from 'next/font/google'
 import { GoogleAnalytics } from '@next/third-parties/google'
+import { Analytics } from '@vercel/analytics/next'
 import { Suspense } from 'react'
 
 import { SiteHeader, SiteHeaderFallback } from '@/components/site-header'
@@ -72,6 +73,7 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
           {siteConfig.name} — доглядай, грайся, дружи
         </footer>
         <Toaster richColors position="top-center" />
+        <Analytics />
       </body>
       {gaId ? <GoogleAnalytics gaId={gaId} /> : null}
     </html>
