@@ -2,11 +2,12 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { Suspense } from 'react'
-import { Plus } from 'lucide-react'
+import { Check, Pencil, Plus } from 'lucide-react'
 
 import { PetCard } from '@/components/pets/pet-card'
-import { Avatar, AvatarFallback } from '@/components/ui/avatar'
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { buttonVariants } from '@/components/ui/button'
+import { avatarUrl } from '@/lib/avatar'
 import { requestTime } from '@/lib/format'
 import { getProfileMeta, isUsername } from '@/lib/public-data'
 import { createClient } from '@/lib/supabase/server'
@@ -25,16 +26,17 @@ export async function generateMetadata({ params }: PageProps<'/u/[username]'>): 
   }
 }
 
-export default function ProfilePage({ params }: PageProps<'/u/[username]'>) {
+export default function ProfilePage({ params, searchParams }: PageProps<'/u/[username]'>) {
   return (
     <Suspense fallback={<div className="mx-auto h-96 max-w-6xl animate-pulse px-4 py-10"><div className="h-full rounded-2xl bg-muted" /></div>}>
-      <ProfileContent params={params} />
+      <ProfileContent params={params} searchParams={searchParams} />
     </Suspense>
   )
 }
 
-async function ProfileContent({ params }: Pick<PageProps<'/u/[username]'>, 'params'>) {
+async function ProfileContent({ params, searchParams }: Pick<PageProps<'/u/[username]'>, 'params' | 'searchParams'>) {
   const { username } = await params
+  const { saved } = await searchParams
   if (!isUsername(username)) notFound()
 
   const supabase = await createClient()
@@ -49,11 +51,18 @@ async function ProfileContent({ params }: Pick<PageProps<'/u/[username]'>, 'para
   const isMe = claims?.claims?.sub === profile.id
   const name = profile.display_name || profile.username
   const now = requestTime()
+  const photo = avatarUrl(profile.avatar_path)
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-10">
+      {isMe && saved && (
+        <p className="mb-6 flex items-center gap-2 rounded-xl bg-primary/10 p-4 text-sm">
+          <Check className="size-4 text-primary" aria-hidden /> Профіль збережено
+        </p>
+      )}
       <header className="mb-8 flex flex-wrap items-center gap-4">
         <Avatar className="size-16">
+          {photo && <AvatarImage src={photo} alt="" />}
           <AvatarFallback className="bg-primary/15 text-xl font-bold text-primary">
             {name.slice(0, 1).toUpperCase()}
           </AvatarFallback>
@@ -63,9 +72,14 @@ async function ProfileContent({ params }: Pick<PageProps<'/u/[username]'>, 'para
           <p className="text-muted-foreground">@{profile.username} · тамагочі: {pets?.length ?? 0}</p>
         </div>
         {isMe && (
-          <Link href="/pets/new" className={buttonVariants()}>
-            <Plus aria-hidden /> Новий тамагочі
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            <Link href="/me/edit" className={buttonVariants({ variant: 'outline' })}>
+              <Pencil aria-hidden /> Редагувати профіль
+            </Link>
+            <Link href="/pets/new" className={buttonVariants()}>
+              <Plus aria-hidden /> Новий тамагочі
+            </Link>
+          </div>
         )}
       </header>
 

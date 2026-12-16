@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { Suspense } from 'react'
 import { HandHeart, Sparkles, Users } from 'lucide-react'
 
-import { PetAvatar } from '@/components/pets/pet-avatar'
+import { PixelPet } from '@/components/pets/pixel-art'
 import { PetCard } from '@/components/pets/pet-card'
 import { buttonVariants } from '@/components/ui/button'
 import { requestTime } from '@/lib/format'
@@ -18,8 +18,9 @@ export default function HomePage() {
             Створи свого тамагочі та доглядай за ним разом з друзями
           </h1>
           <p className="mt-4 max-w-prose text-lg text-muted-foreground">
-            Вигадай істоту: дай їй імʼя, расу, вид, вік, ріст і вагу. Годуй, грайся, вкладай
-            спати — і заходь до тамагочі інших людей, щоб подбати і про них.
+            Обери одну з пʼяти рас і вид, дай малюку імʼя та колір — і чекай, поки він
+            вилупиться з яйця. Годуй, грайся, вкладай спати — і заходь до тамагочі інших людей,
+            щоб подбати і про них.
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
             <Link
@@ -38,7 +39,7 @@ export default function HomePage() {
           </ul>
         </div>
         <div className="mx-auto flex size-64 items-center justify-center rounded-full bg-primary/10 p-8 md:size-80" aria-hidden>
-          <PetAvatar color="#a78bfa" mood={95} />
+          <PixelPet race="dragon" speciesId="fire" color="#a78bfa" accent="#f97316" mood={95} level={20} />
         </div>
       </section>
 
@@ -75,7 +76,7 @@ async function Feed() {
   if (error) {
     return (
       <p className="rounded-xl border border-dashed p-8 text-center text-muted-foreground">
-        Не вдалося завантажити стрічку. Перевірте підключення до Supabase.
+        Не вдалося завантажити стрічку. Спробуйте оновити сторінку трохи пізніше.
       </p>
     )
   }

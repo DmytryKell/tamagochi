@@ -2,15 +2,21 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { Suspense } from 'react'
-import { Battery, Drumstick, PartyPopper, Smile } from 'lucide-react'
+import { Battery, Drumstick, Egg, PartyPopper, Smile } from 'lucide-react'
 
-import { PetAvatar } from '@/components/pets/pet-avatar'
+import { CombatStats } from '@/components/pets/combat-stats'
+import { MoodBadges } from '@/components/pets/mood-badges'
+import { PetPortrait } from '@/components/pets/pet-portrait'
 import { StatBar } from '@/components/pets/stat-bar'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Separator } from '@/components/ui/separator'
+import { defaultProgress, type Progress } from '@/lib/clicker'
 import { nf, requestTime, timeAgo } from '@/lib/format'
-import { currentStats, petState } from '@/lib/pet-stats'
+import { condition } from '@/lib/condition'
+import { ageLabel, isEgg } from '@/lib/pet-life'
+import { currentStats } from '@/lib/pet-stats'
+import { growth, stageName } from '@/lib/evolution'
 import { getPetMeta, isUuid } from '@/lib/public-data'
 import { siteConfig } from '@/lib/site'
 import { createClient } from '@/lib/supabase/server'
@@ -19,6 +25,8 @@ import type { CareAction, FeedPet } from '@/lib/types'
 import { CarePanel } from './care-panel'
 import { Comments, type CommentRow } from './comments'
 import { DeletePetButton } from './delete-pet-button'
+import { EggCountdown } from './egg-countdown'
+import { TrainingDialog } from './training-dialog'
 import { LikeButton } from './like-button'
 
 export async function generateMetadata({ params }: PageProps<'/pets/[id]'>): Promise<Metadata> {
@@ -70,7 +78,7 @@ async function PetContent({ params, searchParams }: Pick<PageProps<'/pets/[id]'>
 
   const userId = (claims?.claims?.sub as string | undefined) ?? null
 
-  const [{ data: comments }, { data: care }, { data: myLike }] = await Promise.all([
+  const [{ data: comments }, { data: care }, { data: myLike }, { data: progressRow }] = await Promise.all([
     supabase
       .from('comments')
       .select('id, body, created_at, user_id, profiles(username)')
@@ -86,12 +94,20 @@ async function PetContent({ params, searchParams }: Pick<PageProps<'/pets/[id]'>
     userId
       ? supabase.from('likes').select('pet_id').eq('pet_id', id).eq('user_id', userId).maybeSingle()
       : Promise.resolve({ data: null }),
+    // Fails quietly (null) until the clicker migration is run.
+    supabase.from('pet_progress').select('*').eq('pet_id', id).maybeSingle(),
   ])
 
   const now = requestTime()
   const stats = currentStats(pet, now)
-  const state = petState(stats)
+  // Body grows with the level (stored height/weight are the newborn size).
+  const grow = growth(pet.level ?? 1)
+  const cond = condition(stats, pet)
   const isOwner = userId === pet.owner_id
+  const egg = isEgg(pet, now)
+  const progress = (progressRow as Progress | null) ?? defaultProgress(pet.id)
+  // Only offer the clicker once the DB supports it (the feed view then has `level`).
+  const clicker = isOwner && !egg && pet.level != null
 
   const jsonLd = {
     '@context': 'https://schema.org',
@@ -114,8 +130,10 @@ async function PetContent({ params, searchParams }: Pick<PageProps<'/pets/[id]'>
       <div className="grid content-start gap-6">
         {created && (
           <p className="flex items-center gap-2 rounded-xl bg-primary/10 p-4 text-sm">
-            <PartyPopper className="size-4 text-primary" aria-hidden />
-            Вітаємо! {pet.name} вже чекає на турботу. Поділіться посиланням з друзями.
+            <PartyPopper className="size-4 shrink-0 text-primary" aria-hidden />
+            {egg
+              ? `Вітаємо! Яйце відкладено — ${pet.name} вилупиться через добу. Поділіться посиланням з друзями.`
+              : `Вітаємо! ${pet.name} вже чекає на турботу. Поділіться посиланням з друзями.`}
           </p>
         )}
 
@@ -125,12 +143,25 @@ async function PetContent({ params, searchParams }: Pick<PageProps<'/pets/[id]'>
               className="mx-auto size-44 rounded-3xl p-4"
               style={{ background: `color-mix(in oklch, ${pet.color} 18%, transparent)` }}
             >
-              <PetAvatar color={pet.color} mood={stats.mood} title={pet.name} />
+              {egg && pet.hatch_at ? (
+                <EggCountdown name={pet.name} color={pet.color} createdAt={pet.created_at} hatchAt={pet.hatch_at} now={now} />
+              ) : (
+                <PetPortrait pet={pet} needs={stats} now={now} />
+              )}
             </div>
             <div className="grid content-start gap-3">
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="text-3xl font-bold">{pet.name}</h1>
-                <Badge variant={state.tone === 'bad' ? 'destructive' : 'secondary'}>{state.label}</Badge>
+                {!egg && pet.level != null && (
+                  <Badge>
+                    Рівень {progress.level} · {stageName(progress.level)}
+                  </Badge>
+                )}
+                {egg ? (
+                  <Badge variant="secondary"><Egg aria-hidden /> Яйце</Badge>
+                ) : (
+                  <MoodBadges needs={stats} stats={pet} />
+                )}
               </div>
               <p className="text-sm text-muted-foreground">
                 Власник:{' '}
@@ -142,9 +173,9 @@ async function PetContent({ params, searchParams }: Pick<PageProps<'/pets/[id]'>
                 {[
                   ['Раса', pet.race],
                   ['Вид', pet.species],
-                  ['Вік', `${nf.format(pet.age)} р.`],
-                  ['Ріст', `${nf.format(pet.height_cm)} см`],
-                  ['Вага', `${nf.format(pet.weight_kg)} кг`],
+                  ['Вік', ageLabel(pet, now)],
+                  ['Ріст', `${nf.format(Math.round(pet.height_cm * grow * 10) / 10)} см`],
+                  ['Вага', `${nf.format(Math.round(pet.weight_kg * grow ** 3 * 10) / 10)} кг`],
                 ].map(([k, v]) => (
                   <div key={k}>
                     <dt className="text-muted-foreground">{k}</dt>
@@ -155,6 +186,30 @@ async function PetContent({ params, searchParams }: Pick<PageProps<'/pets/[id]'>
               {pet.bio && <p className="whitespace-pre-line">{pet.bio}</p>}
               <div className="flex flex-wrap items-center gap-2 pt-1">
                 <LikeButton petId={pet.id} liked={Boolean(myLike)} count={pet.likes_count} signedIn={Boolean(userId)} />
+                {clicker && pet.hp != null && (
+                  <TrainingDialog
+                    petId={pet.id}
+                    initial={progress}
+                    stats={{
+                      hp: pet.hp,
+                      defense: pet.defense ?? 0,
+                      resist: pet.resist ?? 0,
+                      attack: pet.attack ?? 0,
+                      speed: pet.speed ?? 0,
+                      intellect: pet.intellect ?? 0,
+                    }}
+                    needs={{
+                      fullness: pet.fullness,
+                      mood: pet.mood,
+                      energy: pet.energy,
+                      stats_updated_at: pet.stats_updated_at,
+                    }}
+                    life={{ age: pet.age, hatch_at: pet.hatch_at ?? null, created_at: pet.created_at }}
+                    now={now}
+                  >
+                    <PetPortrait pet={pet} needs={stats} now={now} />
+                  </TrainingDialog>
+                )}
                 {isOwner && <DeletePetButton petId={pet.id} petName={pet.name} />}
               </div>
             </div>
@@ -174,13 +229,47 @@ async function PetContent({ params, searchParams }: Pick<PageProps<'/pets/[id]'>
             <CardTitle>Потреби</CardTitle>
           </CardHeader>
           <CardContent className="grid gap-4">
-            <StatBar label="Ситість" value={stats.fullness} icon={Drumstick} />
-            <StatBar label="Настрій" value={stats.mood} icon={Smile} />
-            <StatBar label="Енергія" value={stats.energy} icon={Battery} />
-            <Separator />
-            <CarePanel petId={pet.id} signedIn={Boolean(userId)} isOwner={isOwner} />
+            {egg ? (
+              <p className="text-sm text-muted-foreground">
+                Поки {pet.name} в яйці, доглядати за ним не потрібно. Заходьте, коли вилупиться!
+              </p>
+            ) : (
+              <>
+                <StatBar label="Ситість" value={stats.fullness} icon={Drumstick} />
+                <StatBar label="Настрій" value={stats.mood} icon={Smile} />
+                <StatBar label="Енергія" value={stats.energy} icon={Battery} />
+                <Separator />
+                <CarePanel petId={pet.id} signedIn={Boolean(userId)} isOwner={isOwner} />
+              </>
+            )}
           </CardContent>
         </Card>
+
+        {pet.hp != null && (
+          <Card>
+            <CardHeader>
+              <CardTitle>Характеристики</CardTitle>
+            </CardHeader>
+            <CardContent className="grid gap-3">
+              <CombatStats stats={pet} hidden={egg} factor={egg ? 1 : cond.statFactor} />
+              {!egg && cond.effects.length > 0 && (
+                <ul className="grid gap-1 text-xs">
+                  {cond.effects.map((e) => (
+                    <li key={e.text} className={e.level === 'bad' ? 'text-destructive' : 'text-amber-700 dark:text-amber-300'}>
+                      {e.text}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {egg && <p className="text-xs text-muted-foreground">Стануть відомі, коли тамагочі вилупиться.</p>}
+              {clicker && (progress.stat_points ?? 0) > 0 && (
+                <p className="text-xs font-medium text-primary">
+                  Є вільні очки: {progress.stat_points}. Розподіліть їх у «Прокачці».
+                </p>
+              )}
+            </CardContent>
+          </Card>
+        )}
 
         <Card>
           <CardHeader>

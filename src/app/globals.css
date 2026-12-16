@@ -176,30 +176,36 @@
 .pushable:disabled { cursor: not-allowed; filter: grayscale(0.6) opacity(0.6); }
 
 /* ------------------------------------------------------------------
- * Animated gradient border card — "glow card" pattern popular on 21st.dev.
+ * Pixel card (feed): a stepped border with notched corners drawn by four
+ * hard box-shadows, NES-style. On hover/focus it jumps up-left in the pet's
+ * colour and casts a hard pixel shadow. No smooth easing anywhere.
  * ------------------------------------------------------------------ */
-@property --angle {
-  syntax: "<angle>";
-  initial-value: 0deg;
-  inherits: false;
-}
-.glow-card {
+.pixel-card {
+  --px: 4px;
+  --bd: var(--border);
+  --drop: transparent;
   position: relative;
-  border-radius: calc(var(--radius) * 1.4);
+  margin: var(--px);
   background: var(--card);
-  isolation: isolate;
+  box-shadow:
+    0 calc(var(--px) * -1) 0 0 var(--bd),
+    0 var(--px) 0 0 var(--bd),
+    calc(var(--px) * -1) 0 0 0 var(--bd),
+    var(--px) 0 0 0 var(--bd),
+    /* stepped drop shadow, hidden until hover */
+    calc(var(--px) * 2) calc(var(--px) * 3) 0 0 var(--drop),
+    calc(var(--px) * 3) calc(var(--px) * 2) 0 0 var(--drop);
+  transition: transform 120ms steps(2, end);
 }
-.glow-card::before {
-  content: "";
-  position: absolute; inset: -1.5px;
-  z-index: -1;
-  border-radius: inherit;
-  background: conic-gradient(from var(--angle), var(--border) 0deg, var(--pet-color, var(--primary)) 60deg, var(--border) 140deg, var(--border) 360deg);
-  opacity: 0.7;
-  transition: opacity 300ms;
+.pixel-card:hover,
+.pixel-card:has(:focus-visible) {
+  --bd: var(--pet-color, var(--primary));
+  --drop: color-mix(in oklch, var(--pet-color, var(--primary)) 55%, black);
+  transform: translate(calc(var(--px) * -1), calc(var(--px) * -1));
 }
-.glow-card:hover::before { opacity: 1; animation: glow-spin 3s linear infinite; }
-@keyframes glow-spin { to { --angle: 360deg; } }
+.pixel-card:active { transform: translate(0, 0); }
+/* The pet on the card hops faster while hovered. */
+.pixel-card:hover .pet-bob-px { animation-duration: 0.5s; }
 
 /* Idle "breathing" animation for the creature avatar. */
 @keyframes pet-bob { 0%,100% { transform: translateY(0) scale(1, 1); } 50% { transform: translateY(-4%) scale(1.02, 0.98); } }
@@ -207,6 +213,96 @@
 .pet-bob { animation: pet-bob 3s ease-in-out infinite; transform-origin: bottom center; }
 .pet-eye { animation: pet-blink 5s infinite; transform-box: fill-box; transform-origin: center; }
 
+/* Pixel pets: stepped bob so the movement feels "8-bit". */
+@keyframes pet-bob-px { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6.25%); } }
+.pet-bob-px { animation: pet-bob-px 1.2s steps(1, end) infinite; image-rendering: pixelated; }
+
+/* Eggs wobble harder as they crack (stage 0 → 4). */
+@keyframes egg-wobble {
+  0%, 70%, 100% { transform: rotate(0); }
+  76% { transform: rotate(calc(var(--wobble) * -1)); }
+  82% { transform: rotate(var(--wobble)); }
+  88% { transform: rotate(calc(var(--wobble) * -0.6)); }
+  94% { transform: rotate(calc(var(--wobble) * 0.4)); }
+}
+[class*="egg-wobble-"] { transform-origin: 50% 90%; animation: egg-wobble var(--wobble-time, 4s) ease-in-out infinite; }
+.egg-wobble-0 { --wobble: 2deg; --wobble-time: 5s; }
+.egg-wobble-1 { --wobble: 4deg; --wobble-time: 4s; }
+.egg-wobble-2 { --wobble: 6deg; --wobble-time: 3s; }
+.egg-wobble-3 { --wobble: 9deg; --wobble-time: 2s; }
+.egg-wobble-4 { --wobble: 12deg; --wobble-time: 1.2s; }
+
+/* Hatching: a quick shake, then the shell bursts in a flash. */
+@keyframes egg-hatch {
+  0% { transform: rotate(0) scale(1); filter: brightness(1); opacity: 1; }
+  15% { transform: rotate(-14deg) scale(1); }
+  30% { transform: rotate(14deg) scale(1.05); }
+  45% { transform: rotate(-10deg) scale(1.1); }
+  60% { transform: rotate(0) scale(1.15); filter: brightness(1.6); opacity: 1; }
+  100% { transform: scale(1.6); filter: brightness(3); opacity: 0; }
+}
+.egg-hatch { animation: egg-hatch 1.4s ease-in forwards; transform-origin: 50% 80%; }
+.egg-hatch svg { animation: none; }
+
 @media (prefers-reduced-motion: reduce) {
-  .pet-bob, .pet-eye, .glow-card:hover::before { animation: none; }
+  .pet-bob, .pet-bob-px, .pet-eye, [class*="egg-wobble-"] { animation: none; }
+  .pixel-card { transition: none; }
+  .egg-hatch { animation-duration: 0.01s; }
+}
+
+/* Clicker: pet squish on each click, floating "+N", pulsing while autoclick runs. */
+@keyframes clicker-bump { 0% { transform: scale(1); } 40% { transform: scale(0.9, 1.08); } 100% { transform: scale(1); } }
+.clicker-bump { animation: clicker-bump 160ms steps(3, end); }
+@keyframes clicker-pop { from { transform: translate(-50%, -50%); opacity: 1; } to { transform: translate(-50%, -260%); opacity: 0; } }
+.clicker-pop { animation: clicker-pop 900ms ease-out forwards; text-shadow: 0 1px 0 var(--background); }
+@keyframes clicker-auto { 50% { box-shadow: 0 0 0 6px color-mix(in oklch, var(--primary) 35%, transparent); } }
+.clicker-auto { animation: clicker-auto 600ms steps(2, end) infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .clicker-bump, .clicker-auto { animation: none; }
+  .clicker-pop { animation-duration: 0.6s; }
+}
+
+/* Pixel pet extras: twinkling sparkles (level 5+) and floating "Z" while sleepy. */
+@keyframes pet-sparkle { 0%, 100% { opacity: 1; } 50% { opacity: 0.2; } }
+.pet-sparkle { animation: pet-sparkle 1.6s steps(2, end) infinite; }
+@keyframes pet-zzz { 0%, 100% { transform: translateY(0); opacity: 1; } 50% { transform: translateY(-1px); opacity: 0.5; } }
+.pet-zzz { animation: pet-zzz 2s steps(2, end) infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .pet-sparkle, .pet-zzz { animation: none; }
+}
+
+/* ------------------------------------------------------------------
+ * Pixel world background (src/components/world/pixel-world.tsx).
+ * ------------------------------------------------------------------ */
+.pixel-world {
+  /* Stepped sky: hard colour stops read as pixel bands. */
+  background: linear-gradient(
+    to bottom,
+    #bfe3ff 0 18%, #cbe9ff 18% 34%, #d8efff 34% 50%, #e6f5ff 50% 66%, #f2faff 66%
+  );
+}
+.pixel-world svg { image-rendering: pixelated; }
+.pixel-tile {
+  background-repeat: repeat-x;
+  background-size: auto 100%;
+  background-position: left bottom;
+  image-rendering: pixelated;
+}
+
+@keyframes pixel-cloud { from { transform: translateX(-30vw); } to { transform: translateX(110vw); } }
+.pixel-cloud { left: 0; animation: pixel-cloud linear infinite; }
+
+@keyframes pixel-walk { from { transform: translateX(-6rem); } to { transform: translateX(calc(100vw + 2rem)); } }
+.pixel-walker { left: 0; animation: pixel-walk linear infinite; }
+
+@keyframes pixel-hop { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6%); } }
+.pixel-hop { animation: pixel-hop 0.5s steps(1, end) infinite; }
+
+@keyframes pixel-sun { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(4px); } }
+.pixel-sun { animation: pixel-sun 6s steps(2, end) infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  /* Freeze in place: the negative delays keep walkers and clouds spread out. */
+  .pixel-cloud, .pixel-walker, .pixel-hop, .pixel-sun { animation-play-state: paused; }
 }

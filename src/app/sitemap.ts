@@ -16,12 +16,15 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   const supabase = createPublicClient()
   const [{ data: pets }, { data: profiles }] = await Promise.all([
-    supabase.from('pets').select('id, stats_updated_at').order('created_at', { ascending: false }).limit(5000),
+    supabase.from('pets').select('id, created_at, stats_updated_at').order('created_at', { ascending: false }).limit(5000),
     supabase.from('profiles').select('username, created_at').limit(5000),
   ])
 
+  const now = Date.now()
   for (const p of pets ?? []) {
-    entries.push({ url: `${siteConfig.url}/pets/${p.id}`, lastModified: p.stats_updated_at, changeFrequency: 'daily', priority: 0.8 })
+    // Eggs keep the hatch time (in the future) in stats_updated_at: clamp to now.
+    const changed = Math.min(new Date(p.stats_updated_at ?? p.created_at).getTime(), now)
+    entries.push({ url: `${siteConfig.url}/pets/${p.id}`, lastModified: new Date(changed), changeFrequency: 'daily', priority: 0.8 })
   }
   for (const u of profiles ?? []) {
     entries.push({ url: `${siteConfig.url}/u/${u.username}`, lastModified: u.created_at, changeFrequency: 'weekly', priority: 0.5 })

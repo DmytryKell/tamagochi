@@ -16,6 +16,17 @@ export type Pet = {
   energy: number
   stats_updated_at: string
   created_at: string
+  /** When the egg hatches. Missing before the eggs migration runs: treat as hatched. */
+  hatch_at?: string | null
+} & Partial<CombatStats>
+
+export type CombatStats = {
+  hp: number
+  defense: number
+  resist: number
+  attack: number
+  speed: number
+  intellect: number
 }
 
 export type FeedPet = Pet & {
@@ -23,11 +34,14 @@ export type FeedPet = Pet & {
   owner_display_name: string | null
   likes_count: number
   comments_count: number
+  /** Clicker level; missing before the clicker migration runs. */
+  level?: number
 }
 
 export type Profile = {
   id: string
   username: string
   display_name: string | null
+  avatar_path?: string | null
   created_at: string
 }

@@ -1,6 +1,10 @@
 import type { Pet } from './types'
 
-/** Points lost per hour. Keep in sync with care_pet() in the SQL migration. */
+/**
+ * Points lost per hour. Keep in sync with care_pet() in
+ * supabase/migrations/20261216000000_eggs_profiles.sql and pet_current_needs()
+ * in 20261219000000_needs_training.sql.
+ */
 export const DECAY_PER_HOUR = { fullness: 4, mood: 3, energy: 2 } as const
 
 export type PetStats = { fullness: number; mood: number; energy: number }

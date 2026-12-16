@@ -6,6 +6,7 @@ import { Suspense } from 'react'
 
 import { SiteHeader, SiteHeaderFallback } from '@/components/site-header'
 import { Toaster } from '@/components/ui/sonner'
+import { PixelWorld } from '@/components/world/pixel-world'
 import { siteConfig } from '@/lib/site'
 import './globals.css'
 
@@ -61,6 +62,7 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
       suppressHydrationWarning
     >
       <body className="flex min-h-full flex-col">
+        <PixelWorld />
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }}
@@ -68,10 +70,7 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
         <Suspense fallback={<SiteHeaderFallback />}>
           <SiteHeader />
         </Suspense>
-        <main className="flex-1">{children}</main>
-        <footer className="border-t py-6 text-center text-sm text-muted-foreground">
-          {siteConfig.name} — доглядай, грайся, дружи
-        </footer>
+        <main className="flex-1 pb-24">{children}</main>
         <Toaster richColors position="top-center" />
         <Analytics />
       </body>
