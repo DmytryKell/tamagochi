@@ -43,5 +43,6 @@ export type Profile = {
   username: string
   display_name: string | null
   avatar_path?: string | null
+  skip_egg?: boolean
   created_at: string
 }

@@ -28,7 +28,7 @@ function FieldError({ id, message }: { id: string; message?: string }) {
   )
 }
 
-export function PetForm() {
+export function PetForm({ skipEgg = false }: { skipEgg?: boolean }) {
   const [state, action, pending] = useActionState<FormState, FormData>(createPet, {})
   const [raceId, setRaceId] = useState(RACES[0].id)
   const [speciesId, setSpeciesId] = useState(RACES[0].species[0].id)
@@ -186,9 +186,15 @@ export function PetForm() {
             <p className="text-sm">{generateBio(species, name)}</p>
             <p className="flex items-center gap-3 rounded-xl bg-muted/60 p-3 text-sm text-muted-foreground">
               <span className="size-8 shrink-0" aria-hidden>
-                <PixelEgg color={color} stage={0} />
+                {skipEgg ? (
+                  <PixelPet race={race.id} speciesId={species.id} color={color} accent={species.accent} />
+                ) : (
+                  <PixelEgg color={color} stage={0} />
+                )}
               </span>
-              Тамагочі зʼявиться в яйці й вилупиться через добу. Тоді ж дізнаєтесь його характеристики.
+              {skipEgg
+                ? 'Тамагочі зʼявиться одразу, без яйця, і його характеристики будуть видно відразу.'
+                : 'Тамагочі зʼявиться в яйці й вилупиться через добу. Тоді ж дізнаєтесь його характеристики.'}
             </p>
           </div>
         </CardContent>
@@ -202,7 +208,9 @@ export function PetForm() {
 
       <PushButton type="submit" disabled={pending} className="justify-self-start">
         <Egg className="size-4" aria-hidden />
-        {pending ? 'Відкладаємо яйце…' : 'Відкласти яйце'}
+        {skipEgg
+          ? pending ? 'Створюємо…' : 'Створити тамагочі'
+          : pending ? 'Відкладаємо яйце…' : 'Відкласти яйце'}
       </PushButton>
     </form>
   )
